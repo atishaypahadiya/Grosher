@@ -5,7 +5,7 @@
 **[Read the project write-up](https://grosher.pages.dev/project/)** · [Open the app](https://grosher.pages.dev) ·
 [Try it on the page](https://grosher.pages.dev/project/#try-title) · [Get notified or get in touch](https://grosher.pages.dev/project/#notify-title)
 
-A shopping list in, the shortest walk through the store out: every item placed on its shelf, the route
+**Google Maps for aisles.** A shopping list in, the shortest walk through the store out: every item placed on its shelf, the route
 re-solved each time you check one off, and every stop opening at eye level when you get there.
 
 <!-- the hero: an inline MP4 once uploaded through GitHub (a user-attachments URL), with this 2× still as the fallback -->
