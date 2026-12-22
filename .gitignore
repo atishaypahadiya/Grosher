@@ -21,3 +21,6 @@ design/refs/
 
 # the gates' --json measurements (apps/web/scripts/docs-numbers.mjs)
 apps/web/.numbers/
+CLAUDE.md
+.claude/
+/docs/specs/

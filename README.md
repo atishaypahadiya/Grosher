@@ -167,7 +167,7 @@ is kept for the tests and as the reference taxonomy that survey mode matches Wal
   <img src="apps/web/public/project/img/survey-2x.png" width="240" alt="Survey mode walking aisle 1: 27 steps, heading 30 degrees, quick tags, a sign photo waiting for a connection, and Sign photo, Pin and End aisle buttons" />
 - **The editor** (`#/edit`, desktop) fixes the draft. It has a floor-plan underlay, corridors, doors, shelf
   blocks, locations, categories, textures, a confidence view, and Validate. "Write to package" writes it into
-  `packages/stores/<storeId>`. The step-by-step guide is in `CLAUDE.md`, "How to map a new store".
+  `packages/stores/<storeId>`.
 
 ### Offline, and never a blank screen
 
@@ -304,14 +304,11 @@ address (a fixed public HTTPS name on the tailnet) → a small token gate on `12
   token before writing anything. It stores the email, the list (updates or the Story Rd pilot) and the time in D1,
   with a UNIQUE constraint on (email, list): nothing else, no IP address, no user agent. A new sign-up and a repeat
   get the identical answer, status and timing (the reply waits out 400 ms from the insert), so the form cannot tell
-  anyone who is on the list. Removing an address is one `wrangler d1 execute` (the command is in `CLAUDE.md`).
+  anyone who is on the list. Removing an address is one `wrangler d1 execute`.
 - **Deploys are checked.** The app's build writes `/version.json` with its commit, and a workflow on every push to
   `main` fails if the live app has not reported that commit within 10 minutes.
 - **Secrets stay in the Worker.** The Funnel address and the token are Worker secrets, and the token file on the
   Mac is readable by its owner only. Nothing secret ships in the app (the bundle test checks).
-
-The one-time setup (the token, Funnel, the agents, `wrangler secret put`, deploy) is in `CLAUDE.md`, under
-"Worker deploy".
 
 ## Layout
 
@@ -326,7 +323,7 @@ apps/resolver     Cloudflare Worker (Hono): the model layer and
                   the sign reader over HTTPS
 ```
 
-`CLAUDE.md` is the full project guide. `DESIGN.md` holds the design rules and tokens.
+`DESIGN.md` holds the design rules and tokens.
 
 ## Data and terms
 
