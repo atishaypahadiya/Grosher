@@ -10,5 +10,8 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "bench": "npm run bench -w @grosher/core --",
     "dev": "npm run dev -w @grosher/web"
+  },
+  "overrides": {
+    "workbox-build": { "glob": "^14.0.0" }
   }
 }
