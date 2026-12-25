@@ -180,17 +180,29 @@ const collect = () => {
   return { texts, icons, focus };
 };
 
+const labelPlaces = (texts) => JSON.stringify(texts.filter((t) => t.where === "map").map((t) => [t.text, ...t.box.map(Math.round)]));
+
 async function measure(page, name) {
   // no transitions while measuring: a focus ring that eases in would be shot half drawn
   await page.addStyleTag({ content: "*,*::before,*::after{transition:none!important;animation-play-state:paused!important}" });
   await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
   await page.waitForTimeout(200);
-  const { texts, icons, focus } = await page.evaluate(collect);
+  // The map's labels follow the camera, which glides to a new framing (the guard card's arrival asks for one), and a
+  // slow renderer can draw the glide's last frame after the labels were read: their text would then be judged against
+  // the scene where they had been. Such a shot is thrown away and taken again.
+  let texts, icons, focus, bgShot;
+  for (let tries = 1; ; tries++) {
+    ({ texts, icons, focus } = await page.evaluate(collect));
+    bgShot = await withStyle(page, HIDE_TEXT, () => page.screenshot());
+    const now = labelPlaces((await page.evaluate(collect)).texts);
+    if (labelPlaces(texts) === now) break;
+    if (tries === 30) throw new Error(`${name}: the map's labels were still moving after ${tries} shots`);
+    await page.waitForTimeout(500);
+  }
   const dpr = await page.evaluate(() => devicePixelRatio);
   const scale = (b, pad = 0) => b.map((v, k) => (v + (k < 2 ? -pad : pad)) * dpr);
   const rows = [];
   // text
-  const bgShot = await withStyle(page, HIDE_TEXT, () => page.screenshot());
   const bgs = await pixels(bgShot, texts.map((t) => scale(t.box)));
   texts.forEach((t, i) => bgs[i] && rows.push({ ...t, screen: name, ratio: worstAgainst(t.fg, t.a, triples(bgs[i].px)) }));
   // icon glyphs
