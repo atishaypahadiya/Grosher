@@ -40,14 +40,14 @@ export interface Env extends WaitlistEnv {
 }
 
 // Hard caps: one call is one Claude request, so the request body is the cost.
-export const MAX_ITEMS = 40;
-export const MAX_ITEM_CHARS = 60;
+const MAX_ITEMS = 40;
+const MAX_ITEM_CHARS = 60;
 /** a store's shelf categories: ~300 of {id, name} */
-export const MAX_CATEGORIES = 400;
-export const MAX_CATEGORY_CHARS = 48;
-export const MAX_BODY_BYTES = 48 * 1024;
+const MAX_CATEGORIES = 400;
+const MAX_CATEGORY_CHARS = 48;
+const MAX_BODY_BYTES = 48 * 1024;
 /** one sign photo: 1024 px JPEG, base64 (the app sends ~150–400 KB) */
-export const MAX_SIGN_BYTES = 1_500_000;
+const MAX_SIGN_BYTES = 1_500_000;
 
 export type Classifier = (req: ClassifyRequest) => Promise<Guess[]>;
 /** cook mode's dish answers (injectable for tests) */
