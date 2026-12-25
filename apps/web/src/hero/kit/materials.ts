@@ -1,6 +1,7 @@
 // Hero textures (KTX2 / Basis Universal, src/hero/assets, scripts/gen-hero-textures.mjs) and the kit's
 // materials. Textures are transcoded on the device to its native GPU format (ASTC on iPhones, BC on desktops,
-// ETC2 elsewhere) by three's KTX2Loader with the Basis transcoder served from /basis/. Two tiers: "hi" (the
+// ETC2 elsewhere) by three's KTX2Loader with the Basis transcoder served from /basis/ (its worker as
+// /basis/ktx2-worker.js, made by basis-worker.ts, see FileWorkerKTX2Loader). Two tiers: "hi" (the
 // sizes in the manifest) and "lo" (half): weak devices, or a phone that cannot hold 30 fps, get lo.
 //
 // Every material is lit per pixel by the zone's lights (light.ts). Vertex or instance colours carry only a
@@ -8,7 +9,7 @@
 // a label's 0–1 UVs into its atlas cell (per vertex or per instance), `tiles` paints grain at its real size,
 // mapped from the world (no stretching when a bin's fill is scaled) and layered on a bin's front.
 
-import { Color, DoubleSide, MeshBasicMaterial, MeshStandardMaterial, type Material, RepeatWrapping, SRGBColorSpace, type CompressedTexture, type Texture, type WebGLRenderer } from "three";
+import { Color, DoubleSide, FileLoader, MeshBasicMaterial, MeshStandardMaterial, type Material, RepeatWrapping, SRGBColorSpace, type CompressedTexture, type Texture, type WebGLRenderer } from "three";
 import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 import { heroStats, trackTexture } from "../stats.ts";
 import { load } from "../../lib/storage.ts";
@@ -37,6 +38,27 @@ type SetTextures = { bulk: Record<TextureName, Texture>; standard: Record<Standa
 const FILES = import.meta.glob("../assets/*.ktx2", { query: "?url", import: "default", eager: true }) as Record<string, string>;
 const urlOf = (name: string, tier: Tier) => FILES[`../assets/${name}${tier === "lo" ? ".lo" : ""}.ktx2`];
 
+// KTX2Loader.init() starts its worker from a blob, which would run under the page's policy, and that forbids the
+// Function(...) the transcoder builds code with. This starts the same worker from its own file, which runs under
+// the policy that file is served with; the rest of KTX2Loader is unchanged.
+class FileWorkerKTX2Loader extends KTX2Loader {
+  init(): Promise<void> {
+    if (!this.transcoderPending) {
+      const wasm = new FileLoader(this.manager).setPath(this.transcoderPath).setResponseType("arraybuffer").setWithCredentials(this.withCredentials);
+      this.transcoderPending = wasm.loadAsync("basis_transcoder.wasm").then((binary) => {
+        this.transcoderBinary = binary as ArrayBuffer;
+        this.workerPool.setWorkerCreator(() => {
+          const worker = new Worker(`${this.transcoderPath}ktx2-worker.js`);
+          const transcoderBinary = (this.transcoderBinary as ArrayBuffer).slice(0);
+          worker.postMessage({ type: "init", config: this.workerConfig, transcoderBinary }, [transcoderBinary]);
+          return worker;
+        });
+      });
+    }
+    return this.transcoderPending;
+  }
+}
+
 let loader: KTX2Loader | null = null;
 /**
  * The loader, configured for this device's compressed formats: from the trip's renderer, or (prepared ahead,
@@ -55,7 +77,7 @@ function ktx2(gl?: WebGLRenderer): KTX2Loader | null {
     (probe.getExtension("WEBGL_lose_context") as { loseContext?: () => void } | null)?.loseContext?.();
     renderer = { extensions: { has: (n: string) => has.has(n), get: (n: string) => (n === "WEBGL_compressed_texture_astc" ? { getSupportedProfiles: () => profiles } : null) } } as unknown as WebGLRenderer;
   }
-  loader = new KTX2Loader().setTranscoderPath(`${import.meta.env.BASE_URL}basis/`).detectSupport(renderer);
+  loader = new FileWorkerKTX2Loader().setTranscoderPath(`${import.meta.env.BASE_URL}basis/`).detectSupport(renderer);
   return loader;
 }
 

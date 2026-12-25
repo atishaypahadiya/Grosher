@@ -5,6 +5,7 @@ import { execSync } from "node:child_process";
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
+import { BASIS_WORKER, basisWorker, policies } from "./basis-worker.ts";
 
 // `vite preview` over HTTPS for a PWA install / offline check from a phone:
 //   mkcert -install && mkcert localhost 192.168.1.20   (once)
@@ -53,11 +54,10 @@ const precache = {
 };
 
 // Hash the inline boot guard after Vite substitutes the build ID. Preview serves
-// the same policy as Pages, but does not interpret _headers itself.
+// the same policies as Pages, but does not interpret _headers itself.
 const policyHeader = "Content-Security-Policy";
-function readPolicy(dir: string) {
-  return readFileSync(join(dir, "_headers"), "utf8").match(/Content-Security-Policy: (.+)/)![1];
-}
+const readPolicies = (dir: string) => policies(readFileSync(join(dir, "_headers"), "utf8"));
+const workerPath = "/" + BASIS_WORKER;
 function withScriptHashes(policy: string, html: string) {
   const hashes = Array.from(html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi), ([, body]) =>
     body.trim() ? ` 'sha256-${createHash("sha256").update(body.replace(/\r\n?/g, "\n")).digest("base64")}'` : "",
@@ -69,26 +69,37 @@ export default defineConfig({
   plugins: [
     {
       name: "html-csp",
+      async generateBundle() {
+        this.emitFile({ type: "asset", fileName: BASIS_WORKER, source: await basisWorker() });
+      },
       writeBundle({ dir }) {
         if (!dir) return;
         const file = join(dir, "_headers");
-        const policy = readPolicy(dir);
+        const { page } = readPolicies(dir);
         const html = readFileSync(join(dir, "index.html"), "utf8");
-        writeFileSync(file, readFileSync(file, "utf8").replace(policy, withScriptHashes(policy, html)));
+        writeFileSync(file, readFileSync(file, "utf8").replace(page, withScriptHashes(page, html)));
       },
       configurePreviewServer(server) {
-        const policy = readPolicy(server.config.build.outDir);
-        server.middlewares.use((_req, res, next) => {
-          res.setHeader(policyHeader, policy);
+        const { page, worker } = readPolicies(server.config.build.outDir);
+        server.middlewares.use((req, res, next) => {
+          res.setHeader(policyHeader, req.url?.split("?")[0] === workerPath ? worker : page);
           next();
         });
       },
       async configureServer(server) {
         // Dev also injects an inline React refresh preamble.
         const html = await server.transformIndexHtml("/", readFileSync("index.html", "utf8"));
-        const policy = withScriptHashes(readPolicy(server.config.publicDir), html);
-        server.middlewares.use((_req, res, next) => {
-          res.setHeader(policyHeader, policy);
+        const { page, worker } = readPolicies(server.config.publicDir);
+        const pagePolicy = withScriptHashes(page, html);
+        const source = await basisWorker();
+        server.middlewares.use((req, res, next) => {
+          if (req.url?.split("?")[0] === workerPath) {
+            res.setHeader(policyHeader, worker);
+            res.setHeader("Content-Type", "text/javascript");
+            res.end(source);
+            return;
+          }
+          res.setHeader(policyHeader, pagePolicy);
           next();
         });
       },
