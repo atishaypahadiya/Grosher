@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { join } from "node:path";
 import { execSync } from "node:child_process";
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
@@ -50,8 +52,47 @@ const precache = {
   maximumFileSizeToCacheInBytes: 12 * 1024 * 1024, // the full catalog chunk is ~7 MB
 };
 
+// Hash the inline boot guard after Vite substitutes the build ID. Preview serves
+// the same policy as Pages, but does not interpret _headers itself.
+const policyHeader = "Content-Security-Policy";
+function readPolicy(dir: string) {
+  return readFileSync(join(dir, "_headers"), "utf8").match(/Content-Security-Policy: (.+)/)![1];
+}
+function withScriptHashes(policy: string, html: string) {
+  const hashes = Array.from(html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi), ([, body]) =>
+    body.trim() ? ` 'sha256-${createHash("sha256").update(body.replace(/\r\n?/g, "\n")).digest("base64")}'` : "",
+  );
+  return policy.replace("script-src", "script-src" + hashes.join(""));
+}
+
 export default defineConfig({
   plugins: [
+    {
+      name: "html-csp",
+      writeBundle({ dir }) {
+        if (!dir) return;
+        const file = join(dir, "_headers");
+        const policy = readPolicy(dir);
+        const html = readFileSync(join(dir, "index.html"), "utf8");
+        writeFileSync(file, readFileSync(file, "utf8").replace(policy, withScriptHashes(policy, html)));
+      },
+      configurePreviewServer(server) {
+        const policy = readPolicy(server.config.build.outDir);
+        server.middlewares.use((_req, res, next) => {
+          res.setHeader(policyHeader, policy);
+          next();
+        });
+      },
+      async configureServer(server) {
+        // Dev also injects an inline React refresh preamble.
+        const html = await server.transformIndexHtml("/", readFileSync("index.html", "utf8"));
+        const policy = withScriptHashes(readPolicy(server.config.publicDir), html);
+        server.middlewares.use((_req, res, next) => {
+          res.setHeader(policyHeader, policy);
+          next();
+        });
+      },
+    },
     react(),
     versionFile,
     // the legacy shell had no boot guard either
